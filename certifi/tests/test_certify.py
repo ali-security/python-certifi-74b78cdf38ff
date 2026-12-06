@@ -25,6 +25,14 @@ GLOBALTRUST_ROOT_SHA256_FINGERPRINTS = {
     "9a296a5182d1d451a2e37f439b74daafa267523329f90f9a0d2007c334e23c9a",
 }
 
+# SHA-256 fingerprints of the eMudhra emSign roots, which must not be trusted
+# (CVE-2026-144304: improper certificate validation via a distrusted
+# eMudhra root).
+EMSIGN_ROOT_SHA256_FINGERPRINTS = {
+    # emSign ECC Root CA - G3
+    "86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b",
+}
+
 
 class TestCertifi(unittest.TestCase):
     def test_cabundle_exists(self) -> None:
@@ -86,3 +94,27 @@ class TestCertifi(unittest.TestCase):
         assert fingerprints
         assert fingerprints.isdisjoint(GLOBALTRUST_ROOT_SHA256_FINGERPRINTS)
         assert "GLOBALTRUST" not in content
+
+    def test_emsign_roots_not_trusted_by_ssl_context(self) -> None:
+        context = ssl.create_default_context(cafile=certifi.where())
+        trusted = {
+            hashlib.sha256(der).hexdigest()
+            for der in context.get_ca_certs(binary_form=True)
+        }
+        assert trusted
+        assert trusted.isdisjoint(EMSIGN_ROOT_SHA256_FINGERPRINTS)
+
+    def test_emsign_roots_not_in_contents(self) -> None:
+        content = certifi.contents()
+        pem_certs = re.findall(
+            r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----",
+            content,
+            re.DOTALL,
+        )
+        fingerprints = {
+            hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+            for pem in pem_certs
+        }
+        assert fingerprints
+        assert fingerprints.isdisjoint(EMSIGN_ROOT_SHA256_FINGERPRINTS)
+        assert "emSign ECC Root CA - G3" not in content
